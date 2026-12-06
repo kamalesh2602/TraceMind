@@ -1,4 +1,4 @@
-# PW1 - Backend Service
+# TraceMind - Backend Service
 
 FastAPI execution engine for Python and Java code running inside isolated Docker containers.
 
@@ -33,7 +33,7 @@ uvicorn app.main:app --reload --port 8000
 
 ## Logging Architecture & Retention Policy
 
-PW1 strictly enforces separation of concerns across three categories:
+TraceMind strictly enforces separation of concerns across three categories:
 
 | Category | Destination | Purpose | Retention Policy |
 | :--- | :--- | :--- | :--- |

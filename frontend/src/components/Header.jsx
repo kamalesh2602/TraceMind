@@ -11,7 +11,7 @@ export const Header = () => {
           </div>
           <div>
             <div className="header-title-row">
-              <h1 className="header-title">PW1</h1>
+              <h1 className="header-title">TraceMind</h1>
               <span className="header-tag">Research Platform</span>
             </div>
             <p className="header-subtitle">Dynamic Context Curation & Runtime Debugging Environment</p>

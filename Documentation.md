@@ -1,6 +1,6 @@
-# Project Documentation
+# TraceMind Documentation
 
-A practical setup, operational, and debugging guide for developers and researchers working on the PW1 runtime debugging and evaluation platform.
+A practical setup, operational, and debugging guide for developers and researchers working on the TraceMind runtime debugging and evaluation platform.
 
 ---
 

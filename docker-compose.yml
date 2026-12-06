@@ -3,7 +3,7 @@ services:
     build:
       context: ./backend
       dockerfile: Dockerfile
-    container_name: pw1-backend
+    container_name: tracemind-backend
     restart: unless-stopped
     ports:
       - "${PORT:-8000}:8000"
@@ -44,7 +44,7 @@ services:
     build:
       context: ./frontend
       dockerfile: Dockerfile
-    container_name: pw1-frontend
+    container_name: tracemind-frontend
     restart: unless-stopped
     ports:
       - "5173:5173"

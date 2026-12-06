@@ -1,4 +1,4 @@
-# PW1 - Frontend
+# TraceMind - Frontend
 
 React + Vite + Monaco Editor frontend application for secure Python and Java code execution.
 

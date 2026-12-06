@@ -14,8 +14,8 @@ from app.services.mcp_telemetry import record_tool_call
 queries = TraceQueryService(store)
 
 mcp = MCPServer(
-    "runtime-debugging-server",
-    title="Runtime Debugging Server",
+    "tracemind-debugging-server",
+    title="TraceMind Runtime Debugging Server",
     description="Read-only, selective runtime trace queries for local debugging.",
 )
 

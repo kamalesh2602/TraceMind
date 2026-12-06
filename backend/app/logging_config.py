@@ -1,5 +1,5 @@
 """
-Logging infrastructure configuration for PW1.
+Logging infrastructure configuration for TraceMind.
 Enforces strict separation of concerns across three categories:
 
 Category A: Application / Runtime log (backend/logs/app.log)

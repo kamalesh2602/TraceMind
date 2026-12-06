@@ -27,16 +27,16 @@ async def lifespan(_: FastAPI):
     logging.getLogger("httpx").setLevel(logging.WARNING)
     logging.getLogger("httpcore").setLevel(logging.WARNING)
     logging.getLogger("mcp").setLevel(logging.WARNING)
-    app_logger.info("PW1 API application starting up...")
+    app_logger.info("TraceMind API application starting up...")
     async with mcp.session_manager.run():
         app_logger.info("MCP session manager initialized on /mcp")
         yield
-    app_logger.info("PW1 API application shutting down...")
+    app_logger.info("TraceMind API application shutting down...")
 
 
 app = FastAPI(
-    title="PW1 API",
-    description="PW1 Secure Code Execution Playground Backend for Research Project Module 1",
+    title="TraceMind API",
+    description="TraceMind Secure Code Execution Playground & Runtime Debugging Backend",
     version="1.0.0",
     lifespan=lifespan,
 )
@@ -73,7 +73,7 @@ app.include_router(evaluation_router)
 
 @app.get("/health", tags=["health"])
 async def health_check():
-    return {"status": "ok", "service": "PW1 Execution Service"}
+    return {"status": "ok", "service": "TraceMind Execution Service"}
 
 # Mount after FastAPI's REST routes so it only handles the MCP protocol path.
 # It shares this process's in-memory Trace Store with the execution routes.

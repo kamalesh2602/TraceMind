@@ -1,6 +1,6 @@
-# PW1
+# TraceMind
 
-**Research Project**: Dynamic Context Curation for Agentic Software Engineering using Runtime Execution Tracing and Model Context Protocol (MCP)
+**TraceMind**: Dynamic Context Curation for Agentic Software Engineering using Runtime Execution Tracing and Model Context Protocol (MCP)
 
 ---
 
