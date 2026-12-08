@@ -1,401 +1,475 @@
 # TraceMind
 
-**TraceMind**: Dynamic Context Curation for Agentic Software Engineering using Runtime Execution Tracing and Model Context Protocol (MCP)
+**TraceMind** is a runtime-aware debugging platform for agentic software engineering. It executes code in isolated sandboxes, captures structured runtime traces, exposes selective trace queries over REST and MCP, and uses that evidence for AI-assisted diagnosis, repair, and evaluation.
 
 ---
 
-## 1. Project Overview
-This repository contains Modules 1â€“4 of a larger software engineering research project. The ultimate objective is to build an AI-assisted debugging system that dynamically retrieves runtime state information using the Model Context Protocol (MCP) instead of sending full source files and raw execution traces to an LLM.
+## Overview
 
+TraceMind is built around a simple idea: debugging agents should not need the full source file and a full execution trace by default. Instead, the system records runtime evidence during execution and lets tools (or an agent) retrieve only the context that is relevant to the current debugging state.
 
-## 2. Current Module Scope
-- Web-based code playground supporting **Python 3** and **Java 17**.
-- Monaco Code Editor integration with syntax highlighting, line numbers, and language-specific starter code.
-- Docker-based sandboxed execution environment.
-- FastAPI backend serving structured execution results (stdout, stderr, exit code, execution time, and execution status).
+The project currently includes:
+
+- A web playground for running **Python 3** and **Java 17** code
+- Docker-sandboxed execution with structured runtime results
+- Runtime tracing and an in-memory trace store
+- Selective trace-query APIs (REST)
+- An MCP server that exposes the same trace-query capabilities as tools
+- A debugging agent for diagnosis (`/debug/diagnose`)
+- A fixer agent for automated repair attempts (`/debug/fix`)
+- Evaluation workflows for baseline vs. dynamic-context experiments
+- A React frontend for execution, diagnosis, fix review, and evaluation
 
 ---
 
-## 3. System Architecture
+## Key Capabilities
+
+### Code execution playground
+- Monaco-based editor with language selection and starter templates
+- Python and Java sandbox execution
+- Captures `stdout`, `stderr`, `exit_code`, `execution_time`, and `status`
+- Includes an interactive terminal UI; a WebSocket execution route (`/ws/execute`) is implemented in the backend (see note in API section)
+
+### Runtime tracing and query
+- Each execution gets an `execution_id`
+- Traces are stored in a replaceable in-memory trace store
+- Query only the evidence you need:
+  - execution metadata
+  - error context
+  - stack / frames
+  - frame variables
+  - source context window
+  - bounded execution path
+  - event lookup and filtered search
+
+### MCP debugging interface
+- MCP endpoint mounted at `http://localhost:8000/mcp` (Streamable HTTP)
+- Reuses the same read-only `TraceQueryService` as the REST API
+- Exposes debugging tools for selective runtime inspection
+- Designed for future/agent-driven debugging workflows
+
+### AI debugging and repair
+- `POST /debug/diagnose`: produces a structured diagnosis from runtime evidence
+- `POST /debug/fix`: runs diagnosis + repair attempts and validates results
+- Supports `dynamic` (curated context) and `baseline` (full-context style) modes
+
+### Evaluation (Milestone 8)
+- Fixed benchmark tasks (Python/Java)
+- Single-run and paired baseline-vs-dynamic experiment endpoints
+- Experiment logging/export (`CSV`) and evaluation summaries/events
+
+---
+
+## Architecture
 
 ```text
-User Selects Language (Python / Java)
-              │
-              ▼
-    Monaco Code Editor (React + Vite)
-              │
-              │ POST /execute
-              ▼
-       FastAPI Backend
-              │
-       CodeExecutionService
-              │
-  ┌───────────┴───────────┐
-  ▼                       ▼
-PythonExecutor        JavaExecutor
-  │                       │
-  └───────────┬───────────┘
-              │
-              ▼
-   Docker Isolated Container
- (Network disabled, 256MB RAM, 1 CPU)
-              │
-              ▼
-   stdout / stderr / exit_code
-              │
-              ▼
-  JSON Result returned to React UI
+User Code (Python / Java)
+        │
+        ▼
+React + Monaco Frontend
+        │
+        ├─ POST /execute (REST)
+        └─ WS /ws/execute (interactive stdin)
+        │
+        ▼
+FastAPI Backend
+        │
+        ▼
+CodeExecutionService
+        │
+   ┌────┴────┐
+   ▼         ▼
+Python     Java
+Executor   Executor
+   │         │
+   └────┬────┘
+        ▼
+ Docker Sandbox Container
+ (network disabled, memory/CPU limits, timeout)
+        │
+        ▼
+ stdout / stderr / exit code / timing
+        │
+        ▼
+ TraceBuilder  ──►  In-Memory Trace Store
+                         │
+                         ▼
+                  TraceQueryService
+                    │          │
+                    ▼          ▼
+                REST API      MCP Server (/mcp)
+                    │          │
+                    └────┬─────┘
+                         ▼
+               Debugging / Fixer Agents
+                         │
+                         ▼
+               Diagnosis / Repair / Evaluation
 ```
 
-### Directory Structure
+---
+
+## Repository Structure
+
 ```text
 .
 ├── backend/
 │   ├── app/
-│   │   ├── main.py                # FastAPI entrypoint & CORS
-│   │   ├── models/                # Pydantic schemas (ExecutionRequest, ExecutionResponse)
-│   │   │   └── execution.py
-│   │   ├── routes/                # POST /execute route
-│   │   │   └── execution.py
-│   │   └── services/              # Executor dispatcher & language implementation
-│   │       ├── executor.py
-│   │       └── executors/
-│   │           ├── base.py        # Abstract Docker sandbox executor
-│   │           ├── python_executor.py
-│   │           └── java_executor.py
+│   │   ├── main.py                 # FastAPI app, CORS, MCP mount, routers
+│   │   ├── logging_config.py
+│   │   ├── models/                 # Execution/trace request-response models
+│   │   ├── routes/                 # execute, traces, debug, fix, websocket
+│   │   ├── services/
+│   │   │   ├── executor.py         # Language dispatch + trace persistence
+│   │   │   ├── executors/          # Docker sandbox executors (Python/Java)
+│   │   │   ├── tracing/            # Trace builder
+│   │   │   ├── trace_store/        # In-memory trace store abstraction
+│   │   │   ├── trace_query_service.py
+│   │   │   └── mcp_telemetry.py
+│   │   ├── mcp/                    # MCP server and tool definitions
+│   │   ├── agent/                  # Curator, debugger, fixer, LLM client, models
+│   │   └── evaluation/             # Benchmarks, logging, routes, evaluation service
 │   ├── docker/
-│   │   ├── python/Dockerfile      # Python 3 executor container definition
-│   │   └── java/Dockerfile        # Java 17 executor container definition
-│   ├── .env.example
-│   └── requirements.txt
+│   │   ├── python/Dockerfile
+│   │   └── java/Dockerfile
+│   ├── requirements.txt
+│   └── .env.example
 ├── frontend/
 │   ├── src/
-│   │   ├── components/
-│   │   │   ├── Header.jsx         # App title & subtitle header
-│   │   │   ├── LanguageSelector.jsx
-│   │   │   ├── RunButton.jsx
-│   │   │   ├── CodeEditor.jsx     # Monaco Editor wrapper
-│   │   │   └── OutputPanel.jsx    # Formatted status & terminal output
-│   │   ├── services/
-│   │   │   └── api.js             # Axios API client
 │   │   ├── App.jsx
-│   │   ├── main.jsx
-│   │   └── index.css
-│   ├── .env.example
+│   │   ├── components/             # Editor, output, diagnosis, diff, evaluation UI
+│   │   ├── services/               # API clients (execution/debug/fix/evaluation)
+│   │   └── utils/
 │   ├── package.json
-│   └── vite.config.js
-├── .gitignore
+│   └── .env.example
+├── docs/                           # Project papers/slides/assets
+├── docker-compose.yml
 └── README.md
 ```
 
 ---
 
-## 4. Technology Stack
+## Technology Stack
 
 ### Frontend
-- **Framework**: React 18
-- **Build Tool**: Vite
-- **Code Editor**: Monaco Editor (`@monaco-editor/react`)
-- **HTTP Client**: Axios
-- **Icons**: Lucide React
-- **Styling**: Vanilla CSS (Custom modern dark developer-tool design system)
+- React 18 + Vite
+- Monaco Editor (`@monaco-editor/react`)
+- Axios
+- Lucide React
+- Vanilla CSS
 
 ### Backend
-- **Framework**: FastAPI (Python 3.11+)
-- **Server**: Uvicorn
-- **Validation**: Pydantic v2
-- **Container SDK**: Python `docker` SDK
+- FastAPI (Python)
+- Uvicorn
+- Pydantic v2
+- Docker SDK for Python
+- MCP Python SDK (`mcp`)
 
-### Sandbox Execution
-- **Containerization**: Docker Engine
-- **Languages**: Python 3.11, OpenJDK/Eclipse-Temurin 17
+### AI / Agent Layer
+- LangChain + OpenRouter/Google GenAI integrations (provider-configurable via env)
+- Custom context curator and trace-query-driven debugging/fixing workflow
 
-
-## 5. Why Docker is Used
-Executing untrusted user-submitted code directly on the host operating system poses serious security risks (file system corruption, unauthorized host resource access, malicious network calls). 
-
-Docker is used to create ephemeral, isolated container environments for each execution request. This guarantees that user code runs strictly separated from host files, system processes, and network resources.
-
----
-
-## 6. Supported Languages & Conventions
-
-### Python
-- Executed using `python3 script.py`.
-- Temporary script created in sandbox workspace.
-
-### Java 17
-- Submitted code must contain a `public class Main` with a `main` method:
-  ```java
-  public class Main {
-      public static void main(String[] args) {
-          System.out.println("Hello from Java");
-      }
-  }
-  ```
-- Compiled with `javac Main.java` and executed with `java Main`.
-
----
-
-## 7. Installation & Setup
-
-### Prerequisites
-- Python 3.11+
-- Node.js v18+ and npm
+### Execution Sandbox
 - Docker Engine / Docker Desktop
+- Python 3.11 runtime image
+- Eclipse Temurin / OpenJDK 17 runtime image
 
-### 1. Build Executor Docker Images
-From the repository root, execute:
+---
+
+## Prerequisites
+
+- Python 3.11+
+- Node.js 18+ and npm
+- Docker Engine / Docker Desktop (running)
+- An LLM API key configured in `backend/.env` for `/debug/*` and evaluation agent runs (execution/tracing can run without it)
+
+---
+
+## Setup
+
+### Option A: Run with Docker Compose (recommended)
+
+1. Build the sandbox executor images (required by the backend execution service):
 
 ```bash
 docker build -t runtime-debugger-python ./backend/docker/python
 docker build -t runtime-debugger-java ./backend/docker/java
 ```
 
-### 2. Backend Setup
+2. Create environment files (optional but recommended):
+
+```bash
+cp backend/.env.example backend/.env
+cp frontend/.env.example frontend/.env
+```
+
+3. Start the app:
+
+```bash
+docker-compose up --build
+```
+
+Services:
+- Frontend: `http://localhost:5173`
+- Backend: `http://localhost:8000`
+- Health check: `http://localhost:8000/health`
+
+> Note: The compose setup runs the backend/frontend containers, but code execution still launches sandbox containers via the Docker socket. The `runtime-debugger-python` and `runtime-debugger-java` images must exist locally.
+
+### Option B: Run locally (manual)
+
+#### 1. Build sandbox images
+
+```bash
+docker build -t runtime-debugger-python ./backend/docker/python
+docker build -t runtime-debugger-java ./backend/docker/java
+```
+
+#### 2. Backend setup
+
 ```bash
 cd backend
-
-# Create virtual environment
 python -m venv venv
 
-# Activate virtual environment
-# Windows (PowerShell):
+# Windows (PowerShell)
 .\venv\Scripts\Activate.ps1
-# Linux/macOS:
-source venv/bin/activate
+# Linux/macOS
+# source venv/bin/activate
 
-# Install dependencies
 pip install -r requirements.txt
-
-# Create .env file
 cp .env.example .env
 ```
 
-### 3. Frontend Setup
+Set at least `OPENROUTER_API_KEY` in `backend/.env` if you plan to use diagnosis/fix/evaluation agent features.
+
+#### 3. Frontend setup
+
 ```bash
 cd frontend
-
-# Install dependencies
 npm install
-
-# Create .env file
 cp .env.example .env
 ```
 
 ---
 
-## 8. Running the Application
+## Running the Application
 
-### Start the Backend
-From the `backend/` folder (with virtualenv activated):
+### Start backend
+
+From `backend/`:
 
 ```bash
 uvicorn app.main:app --reload --port 8000
 ```
-FastAPI server will be live at `http://localhost:8000`.
 
-### Start the Frontend
-From the `frontend/` folder:
+### Start frontend
+
+From `frontend/`:
 
 ```bash
 npm run dev
 ```
-Open `http://localhost:5173` in your browser.
+
+Open `http://localhost:5173`.
 
 ---
 
-## 9. Example API Request & Response
+## Configuration
+
+### Backend (`backend/.env`)
+
+| Variable | Purpose | Default (example) |
+|---|---|---|
+| `PORT` / `HOST` | API bind settings | `8000` / `0.0.0.0` |
+| `CORS_ORIGINS` | Allowed frontend origins (comma-separated) | local Vite origins |
+| `PYTHON_IMAGE` | Python sandbox image name | `runtime-debugger-python` |
+| `JAVA_IMAGE` | Java sandbox image name | `runtime-debugger-java` |
+| `EXECUTION_TIMEOUT` | Sandbox timeout (seconds) | `5.0` |
+| `MAX_MEMORY` | Container memory limit | `256m` |
+| `MAX_CPUS` | Container CPU limit | `1.0` |
+| `TRACE_MAX_EVENTS` | Max trace events captured per execution | `2000` |
+| `TRACE_MAX_SOURCE_RADIUS` | Max source radius for trace queries | `50` |
+| `TRACE_MAX_QUERY_EVENTS` | Max events returned by query paths | `500` |
+| `OPENROUTER_API_KEY` | API key for LLM-backed agent features | (required for agent features) |
+| `LLM_MODEL` | Model identifier | `openrouter/free` |
+| `MAX_CONTEXT_CALLS` | Curator tool-call budget | `10` |
+| `MAX_CONTEXT_EVENTS` | Curator event budget | `50` |
+| `MAX_CONTEXT_LINES` | Curator source-line budget | `100` |
+
+### Frontend (`frontend/.env`)
+
+| Variable | Purpose | Default |
+|---|---|---|
+| `VITE_API_URL` | Backend base URL used by the browser | `http://localhost:8000` |
+
+---
+
+## API Summary
+
+### Execution
+- `POST /execute` — execute Python/Java code in a sandbox and return structured output + `execution_id`
+- `WS /ws/execute` (implemented in `backend/app/routes/ws_execution.py`) — interactive execution WebSocket for streamed stdout/stderr/stdin/exit events. **Note:** this router is not currently registered in `backend/app/main.py`, so it is not exposed by the default FastAPI app unless wired in.
+
+### Trace queries
+- `GET /executions/{execution_id}`
+- `GET /executions/{execution_id}/error`
+- `GET /executions/{execution_id}/stack`
+- `GET /executions/{execution_id}/frames/{frame_id}/variables`
+- `GET /executions/{execution_id}/source?file=...&line=...&radius=...`
+- `GET /executions/{execution_id}/path?before_event=&after_event=&max_events=...`
+- `GET /executions/{execution_id}/events/{event_id}`
+- `POST /executions/{execution_id}/search`
+
+### Debugging and repair
+- `POST /debug/diagnose` — generate a structured diagnosis from execution trace evidence
+- `POST /debug/fix` — attempt automated fix generation/validation for a traced execution
+
+### Evaluation
+- `GET /evaluation/benchmarks`
+- `GET /evaluation/benchmarks/{bug_id}`
+- `POST /evaluation/run`
+- `POST /evaluation/run-paired`
+- `GET /evaluation/experiments`
+- `GET /evaluation/experiments/{evaluation_id}/summary`
+- `GET /evaluation/experiments/{evaluation_id}/events`
+- `GET /evaluation/export/csv`
+- `POST /evaluation/import`
+- `DELETE /evaluation/results` (alias: `DELETE /evaluation/experiments`)
+
+### Health
+- `GET /health`
+
+---
+
+## Example: Execute Code
 
 ### Request
+
 `POST /execute`
 
 ```json
 {
   "language": "python",
-  "code": "def main():\n    print('Hello World')\n\nmain()"
+  "code": "def divide(a, b):\n    return a / b\n\nprint(divide(10, 0))",
+  "stdin": ""
 }
 ```
 
-### Successful Response
+### Response (shape)
+
 ```json
 {
-  "status": "success",
+  "status": "runtime_error",
   "language": "python",
-  "stdout": "Hello World\n",
-  "stderr": "",
-  "exit_code": 0,
-  "execution_time": 0.12
-}
-```
-
-### Java Compilation Error Response
-```json
-{
-  "status": "compile_error",
-  "language": "java",
   "stdout": "",
-  "stderr": "Main.java:3: error: ';' expected\n        System.out.println(\"Hello\")\n                                  ^\n1 error\n",
+  "stderr": "Traceback ... ZeroDivisionError: division by zero",
   "exit_code": 1,
-  "execution_time": 0.08
+  "execution_time": 0.12,
+  "execution_id": "..."
 }
 ```
 
----
-
-## 10. Security Controls & MVP Limitations
-
-### Implemented Sandbox Controls
-- `--network none`: Container network access is strictly disabled.
-- `--memory 256m`: RAM utilization capped at 256MB.
-- `nano_cpus`: CPU core usage restricted to 1.0 core.
-- Execution Timeout: Hard limit of 5.0 seconds per execution.
-- Non-root User: Execution runs under restricted user `sandboxuser` (UID 1000).
-- Automatic Container Cleanup: Containers are forcibly removed after process termination.
-
-### MVP Security Limitations
-- This sandbox is an MVP execution isolation layer and is **not** a production-ready multi-tenant sandbox engine (such as gVisor, Firecracker microVMs, or WebAssembly sandboxes).
-- Output stream truncation is not enforced for extremely high byte bursts within the 5s window.
+The trace is stored separately and queried via `/executions/{execution_id}/...` or MCP tools.
 
 ---
 
-## 11. Runtime tracing and trace queries (Modules 2 & 3)
+## MCP Server
 
-Every `POST /execute` response now includes an `execution_id`. The response intentionally does **not** include the potentially large trace. Instead, the trace is held by a replaceable, thread-safe in-memory store and can be queried selectively.
+TraceMind exposes trace-query tools through MCP so an agent can inspect runtime evidence selectively.
 
-```text
-Code -> Executor -> Tracer -> Trace Store -> Query Service -> Future MCP -> Future Debugging Agent
-```
+### Start (recommended for shared trace store)
 
-Python execution uses a bounded `sys.settrace()` runner in the sandbox. It records program boundaries, function calls/returns, executed lines, exceptions, safe local-variable snapshots, and stack frames. Values are restricted to small, JSON-safe representations. Java uses the same language-independent event schema and produces useful MVP program, method, compilation-diagnostic, and runtime-exception events from JVM output/source metadata; it deliberately does not expose JVM internals.
-
-The common event fields are event ID, type, language, source file/line, function, relative timestamp, stack, safe variables, and optional exception. Collection is bounded (2,000 events per execution); truncation is retained as metadata.
-
-Available REST queries:
-
-- `GET /executions/{id}` — execution metadata only
-- `GET /executions/{id}/error`, `/stack`, `/frames/{frame_id}/variables`
-- `GET /executions/{id}/source?file=script.py&line=10&radius=3`
-- `GET /executions/{id}/path?max_events=100`
-- `GET /executions/{id}/events/{event_id}`
-- `POST /executions/{id}/search` — accepts `event_type`, `function`, `variable`, `exception_type`, `file`, `line_start`, `line_end`, and `max_results`
-
-This selective-query design avoids providing a full source file or full runtime trace unless a caller explicitly requests a narrow source region or a bounded path.
-
----
-
-## 12. MCP debugging server (Module 4)
-
-MCP is a local, standard tool interface for a future debugging agent. It exposes the same read-only `TraceQueryService` used by RESTâ€”it does not execute code, access the filesystem, or create a second trace store.
-
-```text
-Tracer
-  â†“
-Trace Store
-  â†“
-Trace Query Service
-  â†“
-MCP
-  â†“
-Future Agent
-```
-
-Available tools are `get_error_context`, `get_stack_trace`, `get_frame_variables`, `get_source_context`, `get_execution_path`, `get_event`, and `search_trace`. They return targeted, bounded context; in particular source requests return a specified line range and execution-path/search results are capped.
-
-For the current in-memory trace store, start the FastAPI process so MCP and `/execute`
-share the same trace data:
+Run the FastAPI app (MCP is mounted in-process at `/mcp`):
 
 ```bash
 uvicorn app.main:app --reload --port 8000
 ```
 
-The MCP Streamable HTTP endpoint is `http://localhost:8000/mcp`. The standalone
-`python -m app.mcp.server` command remains useful for stdio-client development,
-but it has a separate in-memory store and therefore cannot query executions made
-by a separately running FastAPI process.
+This is important because the trace store is in-memory. Running MCP inside the same FastAPI process allows MCP tools to query executions created by `POST /execute`.
+
+### MCP endpoint
+
+- Streamable HTTP: `http://localhost:8000/mcp`
+
+### Standalone stdio mode (development)
+
+```bash
+python -m app.mcp.server
+```
+
+This mode is useful for MCP client development, but it uses a separate in-process memory store and will not see executions created by a separately running FastAPI server.
+
+### Available MCP tools
+
+- `get_error_context`
+- `get_stack_trace`
+- `get_frame_variables`
+- `get_source_context`
+- `get_execution_path`
+- `get_event`
+- `search_trace`
 
 ### Quick MCP Inspector check
 
-With the backend still running, open a second terminal from the project root and run:
+1. Start the backend (`uvicorn app.main:app --reload --port 8000`)
+2. Run an execution via `POST /execute` and copy `execution_id`
+3. In another terminal:
 
 ```bash
 cd backend
 npx @modelcontextprotocol/inspector --server-url http://localhost:8000/mcp --transport http
 ```
 
-In the Inspector browser page, select the server and click **Connect**, then open
-**Tools** to confirm the seven debugging tools are discovered. First use
-`POST /execute` in `http://localhost:8000/docs` to run code and copy the returned
-`execution_id`. Paste that ID into a tool call such as `get_error_context` or
-`get_stack_trace`. Do not open `/mcp` directly in a browser: the MCP client manages
-the required protocol session automatically.
-
-For a manual test, first submit the following to `POST /execute` and retain its `execution_id`:
-
-```python
-def divide(a, b):
-    return a / b
-
-def process():
-    return divide(10, 0)
-
-process()
-```
-
-Connect an MCP client over stdio, discover the listed tools, then call `get_error_context`, `get_stack_trace`, `get_frame_variables` with the failing frame ID, and `get_source_context` with `script.py`, line `2`, and a small radius. `get_execution_path`, `get_event`, and `search_trace` provide further selective inspection. Each call records structured telemetry (tool, execution ID, duration, result size, success, and event count) through the backend logger.
-
-**The debugging agent and automatic repair are NOT implemented yet.** Module 4 only makes runtime context available to a future agent without returning the complete trace by default.
+4. Connect in the Inspector UI and call a tool such as `get_error_context`
 
 ---
 
-## 13. Dynamic Context Curation (Module 7)
+## Dynamic Context Curation (Research Focus)
 
-Dynamic Context Curation is the core research contribution of this project.
-
-Existing LLM-based software engineering systems often provide the entire source code and complete runtime execution traces to the model. This causes prompt bloat, excessive token consumption, unnecessary reasoning over irrelevant code, and increased computational/API cost.
-
-Instead of passing the full execution trace and full source to the agent, the **Context Curator** dynamically retrieves only the runtime context relevant to the current debugging state using the Model Context Protocol (MCP).
+Instead of sending the full source and full trace to an LLM, TraceMind supports a curated debugging flow:
 
 ```text
-    Execution
-        ↓
-    Runtime Trace
-        ↓
-    Trace Query Layer
-        ↓
-    MCP Server
-        ↓
-    Context Curator
-        ↓
-    Debugging Agent
-        ↓
-    Diagnosis / Repair
+Execution -> Runtime Trace -> Trace Query Service -> MCP/Agent -> Diagnosis / Repair
 ```
 
-### Key Capabilities
+The curation layer is designed to:
+- retrieve evidence incrementally (error -> stack -> variables -> source)
+- enforce budgets (tool calls, events, source lines)
+- reduce irrelevant context while preserving debugging usefulness
+- log telemetry for baseline vs. dynamic comparisons
 
-1. **Selective Retrieval**: The Curator explicitly decides what context to retrieve next (e.g. error → stack → variables → source).
-2. **Context Budgets**: Configurable limits restrict maximum tool calls, events retrieved, and lines of source code to prevent infinite loops and ensure measurable context reduction.
-3. **Investigation Directions**: Depending on the bug, the Curator investigates forwards, backwards, the call stack, or the execution path.
-4. **Telemetry Logging**: Every curation session records precise telemetry (context sizes, number of calls, limits, time spent, directions) to compare against a full-context baseline.
-5. **Language Agnostic**: Both Python and Java 17 are supported through the common trace/query abstraction.
+This is the core research direction behind TraceMind's agentic debugging workflow.
 
-### Example Debugging Session
+---
 
-For a simple division-by-zero error:
-```python
-def divide(a, b):
-    return a / b
+## Security and Isolation Notes
 
-def process():
-    return divide(10, 0)
+Current sandbox controls include:
+- isolated Docker container per execution
+- network disabled (`--network none`)
+- memory limit (default `256m`)
+- CPU limit (default `1.0`)
+- execution timeout (default `5s` for REST executor path)
+- non-root container user (`sandboxuser`)
+- temporary workspace cleanup / container removal
 
-process()
-```
-The curator dynamically executes a minimal tool sequence:
-1. `get_error_context()`
-2. `get_stack_trace()`
-3. `get_frame_variables()`
-4. `get_source_context()`
+### Limitations (MVP)
+- The sandbox is an MVP isolation layer, not a production-grade multi-tenant sandbox (e.g., gVisor/Firecracker/Wasm isolation)
+- Trace storage is in-memory (not durable across process restarts)
+- MCP and REST share traces only when running in the same backend process
+- Java tracing is MVP-level (structured events derived from source/JVM output), not full JVM bytecode-level stepping
+- LLM-backed diagnosis/fix quality depends on model/provider configuration and API availability
 
-It retrieves only a few kilobytes of evidence and stops as soon as sufficient evidence exists to explain the root cause. This achieves a significant context reduction compared to full-trace baseline models while preserving debugging accuracy.
+---
+
+## Development Notes
+
+- Frontend production build: `cd frontend && npm run build`
+- Backend tests (if/when present in your workflow): run from `backend/` with the virtual environment activated
+- Generated local artifacts such as virtual environments, `node_modules`, logs, and experiment outputs should not be committed
+
+---
+
+## License / Status
+
+This repository is an active research/prototype project. See the `docs/` folder for related project materials and experiments. No license file is currently included in this repository.
