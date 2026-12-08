@@ -112,12 +112,11 @@ jobs:
           count = 0
           with tempfile.TemporaryDirectory() as tmpdir:
               for bug_id, bench in sorted(JAVA_BENCHMARKS.items()):
-                  pkg, cls_name, filename = executor.extract_java_metadata(bench.code)
-                  file_path = Path(tmpdir) / filename
-                  file_path.parent.mkdir(parents=True, exist_ok=True)
-                  file_path.write_text(bench.code, encoding='utf-8')
+                  pkg, cls_name, _fqcn = executor.extract_java_metadata(bench.code)
+                  # prepare_files() creates package dirs (when needed) and returns the .java source path.
+                  filename = executor.prepare_files(tmpdir, bench.code)
                   res = subprocess.run(
-                      ['javac', '-d', tmpdir, filename],
+                      ['javac', '-d', '.', filename],
                       cwd=tmpdir,
                       capture_output=True,
                       text=True,
@@ -126,7 +125,7 @@ jobs:
                       print(f'Compilation error in {bug_id} ({filename}):\n{res.stderr}', file=sys.stderr)
                       sys.exit(1)
                   count += 1
-                  print(f'Compiled {bug_id} ({cls_name}.class): OK')
+                  print(f'Compiled {bug_id} ({cls_name}.java): OK')
           print(f'All {count} Java benchmarks compiled successfully with javac!')
           PY
 
