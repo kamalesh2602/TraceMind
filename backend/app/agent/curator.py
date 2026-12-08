@@ -57,12 +57,33 @@ if not logger.handlers:
 
 class ContextCurator:
     def __init__(self):
-        self.llm = get_llm()
+        self._llm = None
+        self._decision_model = None
         self.tools = get_debugging_tools()
         self.tools_by_name = {tool.name: tool for tool in self.tools}
-        self.decision_model = self.llm.with_structured_output(RetrievalDecision)
         
         self.max_calls = int(os.getenv("MAX_CONTEXT_CALLS", "10"))
+
+    @property
+    def llm(self):
+        if self._llm is None:
+            self._llm = get_llm()
+        return self._llm
+
+    @llm.setter
+    def llm(self, value):
+        self._llm = value
+        self._decision_model = None
+
+    @property
+    def decision_model(self):
+        if self._decision_model is None:
+            self._decision_model = self.llm.with_structured_output(RetrievalDecision)
+        return self._decision_model
+
+    @decision_model.setter
+    def decision_model(self, value):
+        self._decision_model = value
 
     def _size(self, obj: Any) -> tuple[int, int]:
         s = json.dumps(obj) if not isinstance(obj, str) else obj

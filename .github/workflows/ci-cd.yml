@@ -49,6 +49,9 @@ jobs:
 
       - name: Run existing Python unit tests
         working-directory: backend
+        env:
+          OPENROUTER_API_KEY: ci_test_key
+          GROQ_API_KEY: ci_test_key
         run: |
           python -m pytest tests/test_evaluation.py tests/test_curator.py tests/test_traces.py tests/test_mcp_tools.py -v
 

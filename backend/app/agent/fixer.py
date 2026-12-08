@@ -18,8 +18,18 @@ class FixerAgent:
     def __init__(self):
         self.debugger = DebuggingAgent()
         self.executor = CodeExecutionService()
-        self.llm = get_llm()
+        self._llm = None
         self.store = store
+
+    @property
+    def llm(self):
+        if self._llm is None:
+            self._llm = get_llm()
+        return self._llm
+
+    @llm.setter
+    def llm(self, value):
+        self._llm = value
 
     async def fix(
         self,

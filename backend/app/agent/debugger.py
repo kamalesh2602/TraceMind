@@ -36,13 +36,32 @@ Return a structured diagnosis containing:
 class DebuggingAgent:
 
     def __init__(self):
-        self.llm = get_llm()
+        self._llm = None
+        self._structured_model = None
         self.curator = ContextCurator()
         self.store = store
-        
-        self.structured_model = self.llm.with_structured_output(
-            DebugDiagnosis
-        )
+
+    @property
+    def llm(self):
+        if self._llm is None:
+            self._llm = get_llm()
+        return self._llm
+
+    @llm.setter
+    def llm(self, value):
+        self._llm = value
+        # Reset structured model so it is rebuilt from the assigned LLM.
+        self._structured_model = None
+
+    @property
+    def structured_model(self):
+        if self._structured_model is None:
+            self._structured_model = self.llm.with_structured_output(DebugDiagnosis)
+        return self._structured_model
+
+    @structured_model.setter
+    def structured_model(self, value):
+        self._structured_model = value
 
     async def diagnose(
         self,
