@@ -91,10 +91,23 @@ class BaseExecutor(abc.ABC):
             with open(input_file_path, "w", encoding="utf-8") as f:
                 f.write(stdin or "")
 
-            # Check if Docker client is available
+            # Prefer Docker sandbox when available; fall back to local execution when
+            # Docker is unavailable or the configured sandbox image is missing.
             client = self.docker_client
             if client is not None:
-                return self._attach_trace(self._execute_in_docker(client, temp_dir, filename), temp_dir)
+                try:
+                    client.images.get(self.image_name)
+                except ImageNotFound:
+                    return self._attach_trace(self._execute_fallback(temp_dir, filename), temp_dir)
+                except Exception:
+                    # If image inspection fails unexpectedly, attempt Docker execution and
+                    # let the normal error handling decide.
+                    pass
+
+                try:
+                    return self._attach_trace(self._execute_in_docker(client, temp_dir, filename), temp_dir)
+                except ImageNotFound:
+                    return self._attach_trace(self._execute_fallback(temp_dir, filename), temp_dir)
             else:
                 return self._attach_trace(self._execute_fallback(temp_dir, filename), temp_dir)
 
@@ -171,6 +184,9 @@ class BaseExecutor(abc.ABC):
                 exit_code=1,
                 execution_time=elapsed_time
             )
+        except ImageNotFound:
+            # Let caller fall back to local execution when sandbox image is unavailable.
+            raise
         except Exception as e:
             elapsed_time = round(time.time() - start_time, 3)
             if "timeout" in str(e).lower() or elapsed_time >= self.timeout:
@@ -206,11 +222,12 @@ class BaseExecutor(abc.ABC):
 
     def _execute_fallback(self, temp_dir: str, filename: str) -> ExecutionResponse:
         """
-        Fallback execution path when Docker daemon is not running on host.
-        Performs controlled local process execution and logs notice.
+        Fallback execution path when Docker daemon/image is unavailable.
+        Performs controlled local process execution.
         """
         base_cmd = self.build_execution_command(filename)
-        if sys.platform == "win32" and base_cmd.startswith("python3"):
+        if base_cmd.startswith("python3"):
+            # Use the current interpreter for local fallback (works in CI/venv/Windows).
             base_cmd = f'"{sys.executable}"{base_cmd[7:]}'
 
         cmd = f"{base_cmd} < input.txt"
