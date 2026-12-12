@@ -50,8 +50,16 @@ async def unhandled_exception_handler(request: Request, exc: Exception):
     )
 
 # CORS configuration
-raw_cors = os.getenv("CORS_ORIGINS", "http://localhost:5173,http://127.0.0.1:5173,https://pw-1-two.vercel.app")
-default_origins = ["http://localhost:5173", "http://127.0.0.1:5173", "https://pw-1-two.vercel.app"]
+raw_cors = os.getenv(
+    "CORS_ORIGINS",
+    "http://localhost:5173,http://127.0.0.1:5173,https://trace-mind-theta.vercel.app"
+)
+
+default_origins = [
+    "http://localhost:5173",
+    "http://127.0.0.1:5173",
+    "https://trace-mind-theta.vercel.app"
+]
 env_origins = [origin.strip() for origin in raw_cors.split(",") if origin.strip()]
 origins = list(dict.fromkeys(default_origins + env_origins))
 
